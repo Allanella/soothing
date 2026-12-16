@@ -61,6 +61,18 @@ export async function POST(request: Request) {
       (await authenticateWithDatabase(email, password))
 
     if (!admin) {
+      const envConfigured = Boolean(
+        readEnvSecret(process.env.ADMIN_EMAIL) && readEnvSecret(process.env.ADMIN_PASSWORD)
+      )
+      if (!envConfigured) {
+        return NextResponse.json(
+          {
+            error:
+              'Studio login is not configured on the live server. In Vercel → Settings → Environment Variables, add ADMIN_EMAIL and ADMIN_PASSWORD, then Redeploy.',
+          },
+          { status: 401 }
+        )
+      }
       return NextResponse.json({ error: 'Invalid email or password' }, { status: 401 })
     }
 
