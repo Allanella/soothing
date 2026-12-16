@@ -43,9 +43,10 @@ export async function POST(request: Request) {
     const email = String(body.email).trim()
     const password = String(body.password)
 
+    // Prefer .env / Vercel studio credentials, then Hostinger admins table.
     const admin =
-      (await authenticateWithDatabase(email, password)) ||
-      (await authenticateWithEnv(email, password))
+      (await authenticateWithEnv(email, password)) ||
+      (await authenticateWithDatabase(email, password))
 
     if (!admin) {
       return NextResponse.json({ error: 'Invalid email or password' }, { status: 401 })
