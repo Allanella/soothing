@@ -1,55 +1,202 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { ArrowUpRight, Camera, CheckCircle2, ImagePlus, LogOut, Package, Trash2 } from 'lucide-react'
 import {
   PRODUCT_CATEGORIES,
-  catalogProducts,
   formatPrice,
-  galleryImageOptions,
   normalizeProductRow,
   type CatalogProduct,
 } from '@/lib/catalog'
 
+function mediaSrc(path: string) {
+  if (!path) return ''
+  if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('/')) return path
+  return `/${path}`
+}
+
+async function prepareImageFile(file: File): Promise<File> {
+  if (!file.type.startsWith('image/') && file.type !== '') return file
+  if (file.size < 1.5 * 1024 * 1024) return file
+
+  try {
+    const bitmap = await createImageBitmap(file)
+    const maxEdge = 1600
+    const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height))
+    const width = Math.max(1, Math.round(bitmap.width * scale))
+    const height = Math.max(1, Math.round(bitmap.height * scale))
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return file
+    ctx.drawImage(bitmap, 0, 0, width, height)
+    bitmap.close()
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.82)
+    )
+    if (!blob) return file
+    const name = file.name.replace(/\.\w+$/, '') || 'photo'
+    return new File([blob], `${name}.jpg`, { type: 'image/jpeg' })
+  } catch {
+    return file
+  }
+}
+
 export default function AdminDashboard() {
   const [products, setProducts] = useState<CatalogProduct[]>([])
+  const [uploadedImages, setUploadedImages] = useState<string[]>([])
+  const [adminName, setAdminName] = useState('Studio Admin')
+  const [dbStatus, setDbStatus] = useState<'checking' | 'ok' | 'error'>('checking')
+  const [dbHint, setDbHint] = useState('')
   const [form, setForm] = useState({
     title: '',
     category: 'Seating',
     price: '',
     description: '',
-    imageUrl: galleryImageOptions[0],
+    imageUrl: '',
   })
+  const [previewUrl, setPreviewUrl] = useState('')
   const [loading, setLoading] = useState(false)
+  const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
   const [usingLocal, setUsingLocal] = useState(false)
+  const galleryInputRef = useRef<HTMLInputElement>(null)
+  const cameraInputRef = useRef<HTMLInputElement>(null)
   const router = useRouter()
+
+  const step = !form.imageUrl ? 1 : !form.title || !form.price ? 2 : 3
+
+  const fetchSession = async () => {
+    try {
+      const res = await fetch('/api/auth/me')
+      if (!res.ok) {
+        router.push('/login')
+        return
+      }
+      const data = await res.json()
+      if (data.admin?.name) setAdminName(data.admin.name)
+    } catch {
+      router.push('/login')
+    }
+  }
+
+  const checkDb = async () => {
+    try {
+      const res = await fetch('/api/health/db')
+      const data = await res.json()
+      if (res.ok && data.ok) {
+        setDbStatus('ok')
+        setDbHint(data.message || 'Database connected')
+      } else {
+        setDbStatus('error')
+        setDbHint(data.hint || data.message || 'Database unavailable')
+      }
+    } catch {
+      setDbStatus('error')
+      setDbHint('Could not reach database health check.')
+    }
+  }
+
+  const fetchUploads = async () => {
+    try {
+      const res = await fetch('/api/upload')
+      const data = await res.json()
+      if (res.ok && Array.isArray(data.images)) setUploadedImages(data.images)
+    } catch {
+      // ignore
+    }
+  }
 
   const fetchProducts = async () => {
     try {
       const res = await fetch('/api/products')
       const data = await res.json()
-      if (res.ok && Array.isArray(data) && data.length > 0) {
+      if (res.ok && Array.isArray(data)) {
         setProducts(data.map((row: Record<string, unknown>) => normalizeProductRow(row)))
         setUsingLocal(false)
         return
       }
+      setError(data?.message || data?.error || 'Could not load products from Hostinger.')
     } catch {
-      // fall through to local catalog
+      setError('Could not load products from Hostinger.')
     }
-    setProducts(catalogProducts)
-    setUsingLocal(true)
+    // Do not replace with sample catalog — that hides real uploads.
+    setProducts([])
+    setUsingLocal(false)
   }
 
   useEffect(() => {
+    fetchSession()
+    checkDb()
     fetchProducts()
+    fetchUploads()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl.startsWith('blob:')) URL.revokeObjectURL(previewUrl)
+    }
+  }, [previewUrl])
+
+  const handleUpload = async (file: File) => {
+    setUploading(true)
+    setError('')
+    setSuccess('')
+    if (previewUrl.startsWith('blob:')) URL.revokeObjectURL(previewUrl)
+    setPreviewUrl(URL.createObjectURL(file))
+
+    try {
+      const prepared = await prepareImageFile(file)
+      const body = new FormData()
+      body.append('file', prepared)
+      const res = await fetch('/api/upload', { method: 'POST', body })
+      const data = await res.json()
+      if (!res.ok) {
+        throw new Error([data.error, data.hint].filter(Boolean).join(' — ') || 'Upload failed')
+      }
+      setForm((prev) => ({ ...prev, imageUrl: data.imageUrl }))
+      setSuccess('Photo uploaded. Scroll down, type the name and price, then tap Publish.')
+      await fetchUploads()
+      await checkDb()
+      // Bring the details section into view on phones
+      requestAnimationFrame(() => {
+        document.querySelector('.admin-fields')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      })
+    } catch (err: any) {
+      setError(err.message || 'Could not upload image')
+      setForm((prev) => ({ ...prev, imageUrl: '' }))
+    } finally {
+      setUploading(false)
+      if (galleryInputRef.current) galleryInputRef.current.value = ''
+      if (cameraInputRef.current) cameraInputRef.current.value = ''
+    }
+  }
+
+  const onFilePicked = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (file) void handleUpload(file)
+  }
 
   const handleAddProduct = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!form.imageUrl) {
+      setError('Upload a photo first (from your phone or computer).')
+      return
+    }
+    if (!form.price || Number(form.price) <= 0) {
+      setError('Enter a price in UGX.')
+      return
+    }
+
     setLoading(true)
     setError('')
+    setSuccess('')
     try {
       const payload = {
         title: form.title,
@@ -63,49 +210,39 @@ export default function AdminDashboard() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
+      const data = await res.json().catch(() => ({}))
       if (res.ok) {
-        setForm({
-          title: '',
-          category: 'Seating',
-          price: '',
-          description: '',
-          imageUrl: galleryImageOptions[0],
-        })
+        setForm({ title: '', category: 'Seating', price: '', description: '', imageUrl: '' })
+        if (previewUrl.startsWith('blob:')) URL.revokeObjectURL(previewUrl)
+        setPreviewUrl('')
+        setSuccess('Product published with photo and price.')
         await fetchProducts()
       } else {
-        const data = await res.json().catch(() => ({}))
-        setError(data.error || 'Could not save to database. Showing local catalog instead.')
-        // Optimistic local preview when DB is unavailable
-        setProducts((prev) => [
-          {
-            id: `local-${Date.now()}`,
-            title: payload.title,
-            category: payload.category,
-            price: payload.price,
-            currency: 'UGX',
-            description: payload.description,
-            image: payload.imageUrl,
-          },
-          ...prev,
-        ])
-        setUsingLocal(true)
+        if (res.status === 401) {
+          router.push('/login')
+          return
+        }
+        setError([data.error, data.hint || data.message].filter(Boolean).join(' — '))
       }
-    } catch (err) {
-      console.error('Failed to save product', err)
-      setError('Could not reach the products API. Check database settings.')
+    } catch {
+      setError('Could not save product. Check the Hostinger database connection.')
     } finally {
       setLoading(false)
     }
   }
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this item?')) return
+    if (!confirm('Remove this product from the shop?')) return
     if (String(id).startsWith('local-') || String(id).startsWith('p')) {
       setProducts((prev) => prev.filter((p) => p.id !== id))
       return
     }
     try {
-      await fetch(`/api/products/${id}`, { method: 'DELETE' })
+      const res = await fetch(`/api/products/${id}`, { method: 'DELETE' })
+      if (res.status === 401) {
+        router.push('/login')
+        return
+      }
       fetchProducts()
     } catch (err) {
       console.error('Failed to delete', err)
@@ -113,159 +250,208 @@ export default function AdminDashboard() {
   }
 
   const handleLogout = async () => {
-    document.cookie = 'admin_token=; Max-Age=0; path=/;'
+    await fetch('/api/auth/logout', { method: 'POST' })
     router.push('/login')
+    router.refresh()
   }
 
+  const displayImage = form.imageUrl ? mediaSrc(form.imageUrl) : previewUrl
+
   return (
-    <div className="min-h-screen bg-[#f2ede2] text-[#181b1e] p-8">
-      <div className="max-w-6xl mx-auto">
-        <div className="flex justify-between items-center mb-8 border-b border-[#e5dec9] pb-4">
+    <div className="admin-shell">
+      <div className="admin-glow" aria-hidden="true" />
+      <div className="admin-wrap">
+        <header className="admin-top">
           <div>
-            <h1 className="text-3xl font-serif font-bold">Director Dashboard</h1>
-            <p className="text-sm text-gray-600">Manage Soothing Interiors Product Inventory & Pricing</p>
+            <p className="admin-kicker">Soothing Interiors · Studio</p>
+            <h1>Content studio</h1>
+            <p className="admin-sub">Welcome, {adminName}. Upload photos and set prices for the shop.</p>
           </div>
-          <div className="flex gap-4">
-            <Link href="/products" className="px-4 py-2 bg-white border border-gray-300 rounded text-sm font-medium hover:bg-gray-50">
-              View Products Page
+          <div className="admin-top-actions">
+            <Link href="/products" className="admin-btn ghost">
+              View shop <ArrowUpRight size={14} />
             </Link>
-            <Link href="/" className="px-4 py-2 bg-white border border-gray-300 rounded text-sm font-medium hover:bg-gray-50">
-              View Website
-            </Link>
-            <button onClick={handleLogout} className="px-4 py-2 bg-red-600 text-white rounded text-sm font-medium hover:bg-red-700">
-              Sign Out
+            <Link href="/" className="admin-btn ghost">Website</Link>
+            <button type="button" onClick={handleLogout} className="admin-btn danger">
+              <LogOut size={14} /> Sign out
             </button>
+          </div>
+        </header>
+
+        <div className={`admin-status admin-status--${dbStatus}`}>
+          <span className="admin-status-dot" />
+          {dbStatus === 'checking' && 'Checking Hostinger database…'}
+          {dbStatus === 'ok' && (dbHint || 'Hostinger database connected — uploads will save permanently.')}
+          {dbStatus === 'error' && (
+            <>
+              Database issue: {dbHint}{' '}
+              <button type="button" className="admin-linkish" onClick={checkDb}>Retry</button>
+            </>
+          )}
+        </div>
+
+        <div className="admin-steps" aria-label="Progress">
+          <div className={`admin-step ${step >= 1 ? 'is-active' : ''} ${form.imageUrl ? 'is-done' : ''}`}>
+            <span>1</span> Photo
+          </div>
+          <div className={`admin-step ${step >= 2 ? 'is-active' : ''} ${form.title && form.price ? 'is-done' : ''}`}>
+            <span>2</span> Details & price
+          </div>
+          <div className={`admin-step ${step >= 3 ? 'is-active' : ''}`}>
+            <span>3</span> Publish
           </div>
         </div>
 
-        {usingLocal && (
-          <p className="mb-6 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded px-4 py-3">
-            Showing the built-in catalog (database unavailable or empty). Add DB credentials in `.env` to persist inventory.
-          </p>
-        )}
-        {error && (
-          <p className="mb-6 text-sm text-red-700 bg-red-50 border border-red-200 rounded px-4 py-3">{error}</p>
+        {error && <div className="admin-alert admin-alert--error">{error}</div>}
+        {success && <div className="admin-alert admin-alert--ok"><CheckCircle2 size={16} /> {success}</div>}
+        {usingLocal && dbStatus !== 'ok' && (
+          <div className="admin-alert admin-alert--warn">
+            Showing sample catalog until Hostinger DB products load. Fix DB_HOST (remote MySQL host, not localhost on Vercel).
+          </div>
         )}
 
-        <div className="bg-white p-6 rounded-xl shadow-md border border-[#e5dec9] mb-12">
-          <h2 className="text-xl font-serif font-semibold mb-4">Add New Product & Price</h2>
-          <form onSubmit={handleAddProduct} className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <input
-              type="text"
-              placeholder="Product Title"
-              value={form.title}
-              onChange={(e) => setForm({ ...form, title: e.target.value })}
-              required
-              className="p-3 border rounded"
-            />
-            <select
-              value={form.category}
-              onChange={(e) => setForm({ ...form, category: e.target.value })}
-              className="p-3 border rounded bg-white"
-            >
-              {PRODUCT_CATEGORIES.map((cat) => (
-                <option key={cat} value={cat}>{cat}</option>
-              ))}
-            </select>
-            <input
-              type="number"
-              step="1000"
-              placeholder="Price (UGX)"
-              value={form.price}
-              onChange={(e) => setForm({ ...form, price: e.target.value })}
-              required
-              className="p-3 border rounded"
-            />
-            <select
-              value={form.imageUrl}
-              onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
-              required
-              className="p-3 border rounded bg-white"
-            >
-              {galleryImageOptions.map((img) => (
-                <option key={img} value={img}>{img}</option>
-              ))}
-            </select>
-
-            <div className="md:col-span-2">
-              <p className="text-xs uppercase tracking-wider text-gray-500 mb-2">Pick image from gallery</p>
-              <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-2 max-h-56 overflow-y-auto p-1">
-                {galleryImageOptions.map((img) => (
-                  <button
-                    key={img}
-                    type="button"
-                    onClick={() => setForm({ ...form, imageUrl: img })}
-                    className={`relative aspect-square overflow-hidden rounded border-2 ${form.imageUrl === img ? 'border-[#181b1e]' : 'border-transparent'}`}
-                    title={img}
-                  >
-                    <img src={`/${img}`} alt="" className="w-full h-full object-cover" loading="lazy" />
-                  </button>
-                ))}
-              </div>
+        <form onSubmit={handleAddProduct} className="admin-panel">
+          <section className="admin-photo-block">
+            <div className="admin-section-head">
+              <h2>Product photo</h2>
+              <p>From your phone camera, gallery, or computer files.</p>
             </div>
 
-            <textarea
-              placeholder="Short Description"
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-              className="md:col-span-2 p-3 border rounded"
-              rows={2}
-            />
-            <button
-              type="submit"
-              disabled={loading}
-              className="md:col-span-2 py-3 bg-[#181b1e] text-[#f2ede2] font-medium rounded hover:bg-black transition cursor-pointer"
-            >
-              {loading ? 'Saving...' : 'Add Product to Inventory'}
-            </button>
-          </form>
-        </div>
-
-        <h2 className="text-2xl font-serif font-semibold mb-4">Current Inventory & Pricing</h2>
-        <div className="bg-white rounded-xl shadow border border-[#e5dec9] overflow-hidden">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-gray-50 border-b border-gray-200 text-xs uppercase tracking-wider text-gray-500">
-                <th className="p-4">Image</th>
-                <th className="p-4">Title</th>
-                <th className="p-4">Category</th>
-                <th className="p-4">Price</th>
-                <th className="p-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {products.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="p-8 text-center text-gray-500">No products added yet. Use the form above to add your first item.</td>
-                </tr>
+            <div className={`admin-drop ${displayImage ? 'has-image' : ''}`}>
+              {displayImage ? (
+                <img src={displayImage} alt="Product preview" />
               ) : (
-                products.map((p) => (
-                  <tr key={p.id} className="hover:bg-gray-50">
-                    <td className="p-4">
-                      <img
-                        src={`/${p.image}`}
-                        alt={p.title}
-                        className="w-12 h-12 object-cover rounded"
-                        onError={(e) => { (e.target as HTMLElement).style.display = 'none' }}
-                      />
-                    </td>
-                    <td className="p-4 font-medium">{p.title}</td>
-                    <td className="p-4 text-sm text-gray-600">{p.category}</td>
-                    <td className="p-4 font-semibold">{formatPrice(p.price, p.currency)}</td>
-                    <td className="p-4 text-right">
-                      <button
-                        onClick={() => handleDelete(p.id)}
-                        className="px-3 py-1 bg-red-100 text-red-700 text-xs font-semibold rounded hover:bg-red-200"
-                      >
-                        Delete
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                <div className="admin-drop-empty">
+                  <ImagePlus size={28} />
+                  <strong>Add a product photo</strong>
+                  <span>Tap below to choose or take a picture</span>
+                </div>
               )}
-            </tbody>
-          </table>
-        </div>
+              {uploading && <div className="admin-drop-busy">Uploading to Hostinger…</div>}
+            </div>
+
+            <input ref={galleryInputRef} type="file" accept="image/*" className="sr-only" onChange={onFilePicked} />
+            <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={onFilePicked} />
+
+            <div className="admin-photo-actions">
+              <button type="button" className="admin-btn primary" disabled={uploading} onClick={() => galleryInputRef.current?.click()}>
+                <ImagePlus size={16} /> Choose from device
+              </button>
+              <button type="button" className="admin-btn secondary" disabled={uploading} onClick={() => cameraInputRef.current?.click()}>
+                <Camera size={16} /> Take photo
+              </button>
+            </div>
+          </section>
+
+          <section className="admin-fields">
+            <div className="admin-section-head">
+              <h2>Details & price</h2>
+              <p>What customers will see on the products page.</p>
+            </div>
+
+            <label className="admin-field">
+              <span>Product name</span>
+              <input
+                type="text"
+                placeholder="e.g. Lakeside Lounge Chair"
+                value={form.title}
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
+                required
+              />
+            </label>
+
+            <label className="admin-field">
+              <span>Price (UGX)</span>
+              <div className="admin-price">
+                <em>UGX</em>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  step="1000"
+                  placeholder="1,500,000"
+                  value={form.price}
+                  onChange={(e) => setForm({ ...form, price: e.target.value })}
+                  required
+                />
+              </div>
+            </label>
+
+            <label className="admin-field">
+              <span>Category</span>
+              <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+                {PRODUCT_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>{cat}</option>
+                ))}
+              </select>
+            </label>
+
+            <label className="admin-field">
+              <span>Short description (optional)</span>
+              <textarea
+                rows={3}
+                placeholder="Materials, finish, or room it suits…"
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+              />
+            </label>
+          </section>
+
+          <button type="submit" className="admin-btn primary admin-submit" disabled={loading || uploading || !form.imageUrl}>
+            <Package size={16} />
+            {loading ? 'Publishing…' : 'Publish product with price'}
+          </button>
+        </form>
+
+        {uploadedImages.length > 0 && (
+          <section className="admin-recent">
+            <h2>Recent photos</h2>
+            <div className="admin-thumbs">
+              {uploadedImages.slice(0, 12).map((img) => (
+                <button
+                  key={img}
+                  type="button"
+                  className={form.imageUrl === img ? 'is-selected' : undefined}
+                  onClick={() => {
+                    setForm((prev) => ({ ...prev, imageUrl: img }))
+                    setPreviewUrl('')
+                    setSuccess('Selected a previous photo. Add name and price, then publish.')
+                  }}
+                >
+                  <img src={mediaSrc(img)} alt="" />
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section className="admin-inventory">
+          <div className="admin-section-head row">
+            <div>
+              <h2>Live inventory</h2>
+              <p>{products.length} item{products.length === 1 ? '' : 's'}</p>
+            </div>
+          </div>
+          <ul className="admin-list">
+            {products.length === 0 ? (
+              <li className="admin-empty">No products yet. Add a photo and price above to get started.</li>
+            ) : (
+              products.map((p) => (
+                <li key={p.id}>
+                  <img src={mediaSrc(p.image)} alt="" onError={(e) => { (e.target as HTMLElement).style.opacity = '0.2' }} />
+                  <div>
+                    <strong>{p.title}</strong>
+                    <span>{p.category}</span>
+                    <em>{formatPrice(p.price, p.currency)}</em>
+                  </div>
+                  <button type="button" className="admin-btn danger slim" onClick={() => handleDelete(p.id)} aria-label={`Delete ${p.title}`}>
+                    <Trash2 size={14} />
+                  </button>
+                </li>
+              ))
+            )}
+          </ul>
+        </section>
       </div>
     </div>
   )

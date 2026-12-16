@@ -1,52 +1,66 @@
 import { NextResponse } from 'next/server'
-import pool from '@/lib/db'
 import bcrypt from 'bcryptjs'
-import { SignJWT } from 'jose'
+import pool from '@/lib/db'
+import { createAdminToken, setAdminCookie, type AdminSession } from '@/lib/auth'
 
-const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET || 'fallback_secret_key')
+async function authenticateWithDatabase(email: string, password: string): Promise<AdminSession | null> {
+  try {
+    const [rows]: any = await pool.query('SELECT * FROM admins WHERE email = ? LIMIT 1', [email])
+    if (!rows || rows.length === 0) return null
+    const admin = rows[0]
+    const passwordMatch = await bcrypt.compare(password, admin.password)
+    if (!passwordMatch) return null
+    return {
+      id: admin.id,
+      email: admin.email,
+      name: admin.name || 'Studio Admin',
+    }
+  } catch {
+    return null
+  }
+}
+
+async function authenticateWithEnv(email: string, password: string): Promise<AdminSession | null> {
+  const envEmail = process.env.ADMIN_EMAIL
+  const envPassword = process.env.ADMIN_PASSWORD
+  if (!envEmail || !envPassword) return null
+  if (email.trim().toLowerCase() !== envEmail.trim().toLowerCase()) return null
+  if (password !== envPassword) return null
+  return {
+    id: 'env-admin',
+    email: envEmail,
+    name: process.env.ADMIN_NAME || 'Studio Admin',
+  }
+}
 
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => null)
-    if (!body || !body.email || !body.password) {
+    if (!body?.email || !body?.password) {
       return NextResponse.json({ error: 'Email and password are required' }, { status: 400 })
     }
 
-    const { email, password } = body
+    const email = String(body.email).trim()
+    const password = String(body.password)
 
-    const [rows]: any = await pool.query('SELECT * FROM admins WHERE email = ?', [email])
-    if (!rows || rows.length === 0) {
+    const admin =
+      (await authenticateWithDatabase(email, password)) ||
+      (await authenticateWithEnv(email, password))
+
+    if (!admin) {
       return NextResponse.json({ error: 'Invalid email or password' }, { status: 401 })
     }
 
-    const admin = rows[0]
-    const passwordMatch = await bcrypt.compare(password, admin.password)
-
-    if (!passwordMatch) {
-      return NextResponse.json({ error: 'Invalid email or password' }, { status: 401 })
-    }
-
-    const token = await new SignJWT({ id: admin.id, email: admin.email, name: admin.name })
-      .setProtectedHeader({ alg: 'HS256' })
-      .setIssuedAt()
-      .setExpirationTime('24h')
-      .sign(JWT_SECRET)
-
-    const response = NextResponse.json({ success: true, message: 'Logged in successfully' })
-    
-    response.cookies.set({
-      name: 'admin_token',
-      value: token,
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 60 * 60 * 24,
-      path: '/',
+    const token = await createAdminToken(admin)
+    const response = NextResponse.json({
+      success: true,
+      message: 'Logged in successfully',
+      admin: { email: admin.email, name: admin.name },
     })
-
+    setAdminCookie(response, token)
     return response
   } catch (error: any) {
     console.error('Login server error:', error)
-    return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 })
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }

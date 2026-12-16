@@ -1,13 +1,17 @@
 import { NextResponse } from 'next/server'
-import pool from '@/lib/db'
+import pool, { ensureSchema } from '@/lib/db'
+import { requireAdmin } from '@/lib/auth'
 
-export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
+export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {
+  const { error } = await requireAdmin()
+  if (error) return error
+
   try {
-    const params = await context.params;
-    const { id } = params;
+    await ensureSchema()
+    const { id } = await context.params
     await pool.query('DELETE FROM products WHERE id = ?', [id])
     return NextResponse.json({ success: true })
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: 'Failed to delete product' }, { status: 500 })
   }
 }

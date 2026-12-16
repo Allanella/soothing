@@ -12,6 +12,12 @@ import {
   type CatalogProduct,
 } from '@/lib/catalog'
 
+function mediaSrc(path: string) {
+  if (!path) return ''
+  if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('/')) return path
+  return `/${path}`
+}
+
 const LOGO_SRC = '/Soothing_Interiors-02.png'
 
 const DISCOUNT_OFFERS = [
@@ -244,7 +250,7 @@ export default function ProductsPage() {
               <article className="product-card" key={product.id}>
                 <div className="product-media">
                   <img
-                    src={`/${product.image}`}
+                    src={mediaSrc(product.image)}
                     alt={product.title}
                     loading="lazy"
                     decoding="async"

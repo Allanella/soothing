@@ -15,3 +15,7 @@ node_modules
 .pnpm-tmp/
 .next/
 .DS_Store
+
+# Client uploads (keep folder, ignore files)
+public/uploads/*
+!public/uploads/.gitkeep

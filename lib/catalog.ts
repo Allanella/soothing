@@ -93,9 +93,10 @@ export const galleryImageOptions = [
 ]
 
 export function normalizeProductRow(row: Record<string, unknown>): CatalogProduct {
-  const image =
-    String(row.imageUrl ?? row.image_url ?? row.image ?? '').replace(/^\//, '') ||
-    galleryImageOptions[0]
+  const raw = String(row.imageUrl ?? row.image_url ?? row.image ?? '')
+  const image = raw.startsWith('/api/media/')
+    ? raw
+    : raw.replace(/^\//, '') || galleryImageOptions[0]
   const category = String(row.category ?? 'Accessories')
   const explicitDiscount = Number(row.discountPercent ?? row.discount_percent)
 

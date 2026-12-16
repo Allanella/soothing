@@ -29,6 +29,7 @@ export default function LoginPage() {
       }
 
       router.push('/admin/dashboard')
+      router.refresh()
     } catch (err: any) {
       setError(err.message)
     } finally {
@@ -43,7 +44,10 @@ export default function LoginPage() {
           <h1 className="text-xl sm:text-2xl font-serif font-bold tracking-wide leading-tight">
             SOOTHING INTERIORS
           </h1>
-          <p className="text-xs uppercase tracking-widest text-gray-500 mt-2">Director Portal Access</p>
+          <p className="text-xs uppercase tracking-widest text-gray-500 mt-2">Client Studio</p>
+          <p className="text-sm text-gray-600 mt-3">
+            Sign in to upload product photos from your phone or computer, set prices, and publish them to the shop.
+          </p>
         </div>
 
         {error && (
@@ -60,8 +64,9 @@ export default function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
+              autoComplete="username"
               className="w-full p-3 border border-gray-300 rounded focus:outline-none focus:border-[#181b1e]"
-              placeholder="admin@soothinginteriorsltd.com"
+              placeholder="your@email.com"
             />
           </div>
           <div>
@@ -71,6 +76,7 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
+              autoComplete="current-password"
               className="w-full p-3 border border-gray-300 rounded focus:outline-none focus:border-[#181b1e]"
               placeholder="••••••••"
             />
@@ -80,7 +86,7 @@ export default function LoginPage() {
             disabled={loading}
             className="w-full py-3 bg-[#181b1e] text-[#f2ede2] font-medium rounded hover:bg-black transition cursor-pointer disabled:opacity-50 text-center"
           >
-            {loading ? 'Authenticating...' : 'Sign In'}
+            {loading ? 'Signing in...' : 'Sign In to Studio'}
           </button>
         </form>
 

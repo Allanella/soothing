@@ -1,19 +1,43 @@
 import { NextResponse } from 'next/server'
-import pool from '@/lib/db'
+import pool, { ensureSchema } from '@/lib/db'
+import { requireAdmin } from '@/lib/auth'
 
-// GET: Fetch all products & prices
 export async function GET() {
   try {
-    const [rows] = await pool.query('SELECT * FROM products ORDER BY createdAt DESC')
+    await ensureSchema()
+    // Hostinger table uses snake_case: image_url, created_at
+    const [rows] = await pool.query(`
+      SELECT
+        id,
+        title,
+        category,
+        price,
+        description,
+        image_url AS imageUrl,
+        image_url,
+        created_at AS createdAt
+      FROM products
+      ORDER BY created_at DESC
+    `)
     return NextResponse.json(rows)
-  } catch (error) {
-    return NextResponse.json({ error: 'Failed to fetch products' }, { status: 500 })
+  } catch (error: any) {
+    return NextResponse.json(
+      {
+        error: 'Failed to fetch products',
+        message: error?.message,
+        hint: 'Check Hostinger DB connection and that the products table exists.',
+      },
+      { status: 500 }
+    )
   }
 }
 
-// POST: Add a new product or update a price
 export async function POST(request: Request) {
+  const { error } = await requireAdmin()
+  if (error) return error
+
   try {
+    await ensureSchema()
     const body = await request.json()
     const title = body.title
     const category = body.category
@@ -24,15 +48,31 @@ export async function POST(request: Request) {
     if (!title || !category || price === undefined || price === null || price === '') {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
     }
+    if (!imageUrl) {
+      return NextResponse.json({ error: 'Please upload a product photo first' }, { status: 400 })
+    }
 
-    const query = `
-      INSERT INTO products (title, category, price, imageUrl, description, createdAt) 
+    const [result]: any = await pool.query(
+      `
+      INSERT INTO products (title, category, price, image_url, description, created_at)
       VALUES (?, ?, ?, ?, ?, NOW())
-    `
-    const [result] = await pool.query(query, [title, category, price, imageUrl, description])
+    `,
+      [title, category, price, imageUrl, description]
+    )
 
-    return NextResponse.json({ success: true, result })
-  } catch (error) {
-    return NextResponse.json({ error: 'Failed to save product' }, { status: 500 })
+    return NextResponse.json({
+      success: true,
+      id: result.insertId,
+      product: { title, category, price, imageUrl, description },
+    })
+  } catch (error: any) {
+    return NextResponse.json(
+      {
+        error: 'Failed to save product',
+        message: error?.message,
+        hint: 'Hostinger database may be unreachable, or the products columns do not match.',
+      },
+      { status: 500 }
+    )
   }
 }

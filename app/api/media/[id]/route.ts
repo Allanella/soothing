@@ -1,0 +1,33 @@
+import { NextResponse } from 'next/server'
+import pool, { ensureSchema } from '@/lib/db'
+
+export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
+  try {
+    const { id } = await context.params
+    if (!/^\d+$/.test(id)) {
+      return NextResponse.json({ error: 'Invalid media id' }, { status: 400 })
+    }
+
+    await ensureSchema()
+    const [rows]: any = await pool.query(
+      'SELECT mimeType, data FROM media WHERE id = ? LIMIT 1',
+      [id]
+    )
+    if (!rows?.length) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    }
+
+    const row = rows[0]
+    const body = Buffer.isBuffer(row.data) ? row.data : Buffer.from(row.data)
+    return new NextResponse(body, {
+      status: 200,
+      headers: {
+        'Content-Type': row.mimeType || 'image/jpeg',
+        'Cache-Control': 'public, max-age=31536000, immutable',
+      },
+    })
+  } catch (error) {
+    console.error('Media fetch failed:', error)
+    return NextResponse.json({ error: 'Failed to load image' }, { status: 500 })
+  }
+}
