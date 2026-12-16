@@ -20,16 +20,28 @@ async function authenticateWithDatabase(email: string, password: string): Promis
   }
 }
 
+function readEnvSecret(value?: string) {
+  if (!value) return ''
+  let v = value.trim()
+  if (
+    (v.startsWith('"') && v.endsWith('"')) ||
+    (v.startsWith("'") && v.endsWith("'"))
+  ) {
+    v = v.slice(1, -1)
+  }
+  return v
+}
+
 async function authenticateWithEnv(email: string, password: string): Promise<AdminSession | null> {
-  const envEmail = process.env.ADMIN_EMAIL
-  const envPassword = process.env.ADMIN_PASSWORD
+  const envEmail = readEnvSecret(process.env.ADMIN_EMAIL)
+  const envPassword = readEnvSecret(process.env.ADMIN_PASSWORD)
   if (!envEmail || !envPassword) return null
-  if (email.trim().toLowerCase() !== envEmail.trim().toLowerCase()) return null
+  if (email.trim().toLowerCase() !== envEmail.toLowerCase()) return null
   if (password !== envPassword) return null
   return {
     id: 'env-admin',
     email: envEmail,
-    name: process.env.ADMIN_NAME || 'Studio Admin',
+    name: readEnvSecret(process.env.ADMIN_NAME) || 'Studio Admin',
   }
 }
 
