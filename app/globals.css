@@ -1294,17 +1294,40 @@ h1 em, h2 em { color: var(--champaign-gold); font-weight: 400; font-style: itali
   gap: 8px;
   margin-top: 12px;
 }
-.admin-thumbs button {
+.admin-thumb {
+  position: relative;
   aspect-ratio: 1;
   border: 2px solid transparent;
   border-radius: 12px;
   overflow: hidden;
-  padding: 0;
   background: #e5dfd2;
+}
+.admin-thumb.is-selected { border-color: #181b1e; }
+.admin-thumb-pick {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
   cursor: pointer;
 }
-.admin-thumbs button.is-selected { border-color: #181b1e; }
-.admin-thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.admin-thumb-pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.admin-thumb-delete {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(143, 47, 47, 0.92);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.admin-thumb-delete:hover { background: #8f2f2f; }
 
 .admin-list {
   list-style: none;

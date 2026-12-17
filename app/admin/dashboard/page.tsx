@@ -67,6 +67,7 @@ export default function AdminDashboard() {
   const [usingLocal, setUsingLocal] = useState(false)
   const galleryInputRef = useRef<HTMLInputElement>(null)
   const cameraInputRef = useRef<HTMLInputElement>(null)
+  const pendingFileRef = useRef<File | null>(null)
   const router = useRouter()
 
   const step = !form.imageUrl ? 1 : !form.title || !form.price ? 2 : 3
@@ -153,6 +154,7 @@ export default function AdminDashboard() {
 
     try {
       const prepared = await prepareImageFile(file)
+      pendingFileRef.current = prepared
       const body = new FormData()
       body.append('file', prepared)
       const res = await fetch('/api/upload', { method: 'POST', credentials: 'include', body })
@@ -164,13 +166,13 @@ export default function AdminDashboard() {
       setSuccess('Photo ready. Fill name, price, and category, then tap Publish.')
       await fetchUploads()
       await checkDb()
-      // Bring the details section into view on phones
       requestAnimationFrame(() => {
         document.querySelector('.admin-fields')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       })
     } catch (err: any) {
       setError(err.message || 'Could not upload image')
       setForm((prev) => ({ ...prev, imageUrl: '' }))
+      pendingFileRef.current = null
     } finally {
       setUploading(false)
       if (galleryInputRef.current) galleryInputRef.current.value = ''
@@ -185,8 +187,12 @@ export default function AdminDashboard() {
 
   const handleAddProduct = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!form.imageUrl) {
+    if (!form.imageUrl && !pendingFileRef.current) {
       setError('Upload a photo first (from your phone or computer).')
+      return
+    }
+    if (!form.title.trim()) {
+      setError('Enter a product name.')
       return
     }
     if (!form.price || Number(form.price) <= 0) {
@@ -194,7 +200,7 @@ export default function AdminDashboard() {
       return
     }
     if (!form.category.trim()) {
-      setError('Enter a category (e.g. Electronics).')
+      setError('Enter a category (e.g. Seating).')
       return
     }
 
@@ -202,26 +208,28 @@ export default function AdminDashboard() {
     setError('')
     setSuccess('')
     try {
-      const payload = {
-        title: form.title,
-        category: form.category,
-        price: Number(form.price),
-        description: form.description,
-        imageUrl: form.imageUrl,
-      }
-      const res = await fetch('/api/products', {
+      const body = new FormData()
+      body.append('title', form.title.trim())
+      body.append('category', form.category.trim())
+      body.append('price', String(Number(form.price)))
+      body.append('description', form.description.trim())
+      if (form.imageUrl) body.append('imageUrl', form.imageUrl)
+      if (pendingFileRef.current) body.append('file', pendingFileRef.current)
+
+      const res = await fetch('/api/products/publish', {
         method: 'POST',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body,
       })
       const data = await res.json().catch(() => ({}))
       if (res.ok) {
         setForm({ title: '', category: 'Seating', price: '', description: '', imageUrl: '' })
+        pendingFileRef.current = null
         if (previewUrl.startsWith('blob:')) URL.revokeObjectURL(previewUrl)
         setPreviewUrl('')
         setSuccess('Published. Your product is now live on the shop page.')
         await fetchProducts()
+        await fetchUploads()
         requestAnimationFrame(() => {
           document.querySelector('.admin-inventory')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
         })
@@ -238,27 +246,58 @@ export default function AdminDashboard() {
         )
       }
     } catch {
-      setError('Could not save product. Check the Hostinger database connection.')
+      setError('Could not publish product. Check the Hostinger database connection.')
     } finally {
       setLoading(false)
     }
   }
 
-  const handleDelete = async (id: string) => {
+  const handleDeleteProduct = async (id: string) => {
     if (!confirm('Remove this product from the shop?')) return
-    if (String(id).startsWith('local-') || String(id).startsWith('p')) {
-      setProducts((prev) => prev.filter((p) => p.id !== id))
-      return
-    }
     try {
-      const res = await fetch(`/api/products/${id}`, { method: 'DELETE' })
+      const res = await fetch(`/api/products/${id}`, { method: 'DELETE', credentials: 'include' })
       if (res.status === 401) {
         router.push('/login')
         return
       }
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        setError(data.error || 'Could not delete product.')
+        return
+      }
+      setSuccess('Product removed from the shop.')
       fetchProducts()
     } catch (err) {
       console.error('Failed to delete', err)
+      setError('Could not delete product.')
+    }
+  }
+
+  const handleDeletePhoto = async (imagePath: string, e: React.MouseEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const id = imagePath.split('/').pop()
+    if (!id || !/^\d+$/.test(id)) return
+    if (!confirm('Delete this uploaded photo?')) return
+    try {
+      const res = await fetch(`/api/media/${id}`, { method: 'DELETE', credentials: 'include' })
+      if (res.status === 401) {
+        router.push('/login')
+        return
+      }
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        setError(data.error || 'Could not delete photo.')
+        return
+      }
+      if (form.imageUrl === imagePath) {
+        setForm((prev) => ({ ...prev, imageUrl: '' }))
+        pendingFileRef.current = null
+      }
+      setSuccess('Photo deleted.')
+      fetchUploads()
+    } catch {
+      setError('Could not delete photo.')
     }
   }
 
@@ -372,22 +411,33 @@ export default function AdminDashboard() {
 
             {uploadedImages.length > 0 && (
               <div className="admin-recent admin-recent-inline">
-                <h3>Tap a recent photo to use it</h3>
+                <h3>Tap a recent photo to use it — or delete</h3>
                 <div className="admin-thumbs">
                   {uploadedImages.slice(0, 12).map((img) => (
-                    <button
-                      key={img}
-                      type="button"
-                      className={form.imageUrl === img ? 'is-selected' : undefined}
-                      onClick={() => {
-                        setForm((prev) => ({ ...prev, imageUrl: img }))
-                        setPreviewUrl('')
-                        setError('')
-                        setSuccess('Photo selected. Now fill name, price, category, then Publish.')
-                      }}
-                    >
-                      <img src={mediaSrc(img)} alt="" />
-                    </button>
+                    <div key={img} className={`admin-thumb ${form.imageUrl === img ? 'is-selected' : ''}`}>
+                      <button
+                        type="button"
+                        className="admin-thumb-pick"
+                        onClick={() => {
+                          pendingFileRef.current = null
+                          setForm((prev) => ({ ...prev, imageUrl: img }))
+                          setPreviewUrl('')
+                          setError('')
+                          setSuccess('Photo selected. Now fill name, price, category, then Publish.')
+                        }}
+                      >
+                        <img src={mediaSrc(img)} alt="" />
+                      </button>
+                      <button
+                        type="button"
+                        className="admin-thumb-delete"
+                        aria-label="Delete photo"
+                        title="Delete photo"
+                        onClick={(e) => handleDeletePhoto(img, e)}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -468,12 +518,12 @@ export default function AdminDashboard() {
             <button
               type="submit"
               className="admin-btn primary admin-submit"
-              disabled={loading || uploading || !form.imageUrl || !form.title.trim() || !form.price || !form.category.trim()}
+              disabled={loading || uploading || (!form.imageUrl && !pendingFileRef.current) || !form.title.trim() || !form.price || !form.category.trim()}
             >
               <Package size={16} />
               {loading ? 'Publishing…' : 'Publish product with price'}
             </button>
-            {(!form.imageUrl || !form.title.trim() || !form.price || !form.category.trim()) && (
+            {((!form.imageUrl && !pendingFileRef.current) || !form.title.trim() || !form.price || !form.category.trim()) && (
               <p className="admin-field-hint">The Publish button stays disabled until all items above are green.</p>
             )}
           </div>
@@ -498,8 +548,8 @@ export default function AdminDashboard() {
                     <span>{p.category}</span>
                     <em>{formatPrice(p.price, p.currency)}</em>
                   </div>
-                  <button type="button" className="admin-btn danger slim" onClick={() => handleDelete(p.id)} aria-label={`Delete ${p.title}`}>
-                    <Trash2 size={14} />
+                  <button type="button" className="admin-btn danger slim" onClick={() => handleDeleteProduct(p.id)} aria-label={`Delete ${p.title}`}>
+                    <Trash2 size={14} /> Delete
                   </button>
                 </li>
               ))

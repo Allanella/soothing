@@ -50,6 +50,17 @@ export async function ensureSchema() {
           createdAt DATETIME DEFAULT CURRENT_TIMESTAMP
         )
       `)
+      // Existing Hostinger tables may still be varchar(255); widen safely.
+      try {
+        await pool.query('ALTER TABLE products MODIFY image_url TEXT NULL')
+      } catch {
+        // ignore
+      }
+      try {
+        await pool.query('ALTER TABLE media MODIFY filename VARCHAR(255) NOT NULL')
+      } catch {
+        // ignore
+      }
     })().catch((err) => {
       schemaReady = null
       throw err
