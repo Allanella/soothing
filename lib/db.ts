@@ -50,6 +50,14 @@ export async function ensureSchema() {
           createdAt DATETIME DEFAULT CURRENT_TIMESTAMP
         )
       `)
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS site_content (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          content_key VARCHAR(64) NOT NULL UNIQUE,
+          content_json LONGTEXT NOT NULL,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        )
+      `)
       // Existing Hostinger tables may still be varchar(255); widen safely.
       try {
         await pool.query('ALTER TABLE products MODIFY image_url TEXT NULL')

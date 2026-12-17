@@ -10,6 +10,7 @@ import {
   normalizeProductRow,
   type CatalogProduct,
 } from '@/lib/catalog'
+import SiteContentEditor from '@/app/admin/SiteContentEditor'
 
 function mediaSrc(path: string) {
   if (!path) return ''
@@ -65,6 +66,7 @@ export default function AdminDashboard() {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [usingLocal, setUsingLocal] = useState(false)
+  const [studioTab, setStudioTab] = useState<'products' | 'website'>('products')
   const galleryInputRef = useRef<HTMLInputElement>(null)
   const cameraInputRef = useRef<HTMLInputElement>(null)
   const pendingFileRef = useRef<File | null>(null)
@@ -387,7 +389,9 @@ export default function AdminDashboard() {
           <div>
             <p className="admin-kicker">Soothing Interiors · Studio</p>
             <h1>Content studio</h1>
-            <p className="admin-sub">Welcome, {adminName}. Upload photos and set prices for the shop.</p>
+            <p className="admin-sub">
+              Welcome, {adminName}. Manage shop products and edit website text.
+            </p>
           </div>
           <div className="admin-top-actions">
             <Link href="/products" className="admin-btn ghost">
@@ -400,6 +404,35 @@ export default function AdminDashboard() {
           </div>
         </header>
 
+        <div className="admin-tabs" role="tablist" aria-label="Studio sections">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={studioTab === 'products'}
+            className={`admin-tab ${studioTab === 'products' ? 'is-active' : ''}`}
+            onClick={() => setStudioTab('products')}
+          >
+            Products
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={studioTab === 'website'}
+            className={`admin-tab ${studioTab === 'website' ? 'is-active' : ''}`}
+            onClick={() => setStudioTab('website')}
+          >
+            Website text
+          </button>
+        </div>
+
+        {studioTab === 'website' ? (
+          <div className="admin-panel">
+            <SiteContentEditor />
+          </div>
+        ) : null}
+
+        {studioTab === 'products' ? (
+        <>
         <div className={`admin-status admin-status--${dbStatus}`}>
           <span className="admin-status-dot" />
           {dbStatus === 'checking' && 'Checking Hostinger database…'}
@@ -634,6 +667,8 @@ export default function AdminDashboard() {
             )}
           </ul>
         </section>
+        </>
+        ) : null}
       </div>
     </div>
   )

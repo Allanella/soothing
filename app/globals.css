@@ -1386,3 +1386,57 @@ h1 em, h2 em { color: var(--champaign-gold); font-weight: 400; font-style: itali
   clip: rect(0, 0, 0, 0);
   border: 0;
 }
+
+.admin-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(24, 27, 30, 0.1);
+  width: fit-content;
+  max-width: 100%;
+}
+.admin-tab {
+  border: none;
+  background: transparent;
+  color: #667065;
+  border-radius: 999px;
+  padding: 10px 16px;
+  font: 600 12px/1 system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.admin-tab.is-active {
+  background: #181b1e;
+  color: #f2ede2;
+}
+.admin-site-editor {
+  display: grid;
+  gap: 18px;
+}
+.admin-site-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-site-section {
+  border: 1px solid rgba(24, 27, 30, 0.12);
+  background: #fffaf2;
+  color: #181b1e;
+  border-radius: 999px;
+  padding: 8px 12px;
+  font: 500 12px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.admin-site-section.is-active {
+  background: #181b1e;
+  color: #f2ede2;
+  border-color: #181b1e;
+}
+.admin-site-fields {
+  display: grid;
+  gap: 14px;
+}

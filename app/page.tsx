@@ -12,6 +12,7 @@ import {
   User,
   X,
 } from 'lucide-react'
+import { DEFAULT_SITE_CONTENT, type SiteContent } from '@/lib/site-content'
 
 const LOGO_SRC = '/Soothing_Interiors-04.png'
 
@@ -322,6 +323,7 @@ function RotatingCardImage({ images, alt }: { images: string[]; alt: string }) {
 export default function Home() {
   const [currentHeroImg, setCurrentHeroImg] = useState(0)
   const [projectIndex, setProjectIndex] = useState(0)
+  const [site, setSite] = useState<SiteContent>(DEFAULT_SITE_CONTENT)
   const currentProject = featuredProjects[projectIndex]
 
   useEffect(() => {
@@ -331,10 +333,32 @@ export default function Home() {
     return () => clearInterval(timer)
   }, [])
 
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const res = await fetch('/api/site-content', { cache: 'no-store' })
+        const data = await res.json()
+        if (!cancelled && data && typeof data === 'object') {
+          setSite({ ...DEFAULT_SITE_CONTENT, ...data })
+        }
+      } catch {
+        // Keep defaults if content API is unavailable
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   const prevProject = () =>
     setProjectIndex((prev) => (prev === 0 ? featuredProjects.length - 1 : prev - 1))
   const nextProject = () =>
     setProjectIndex((prev) => (prev === featuredProjects.length - 1 ? 0 : prev + 1))
+
+  const phoneHref = site.contactPhone.replace(/[^\d+]/g, '')
+  const addressLines = site.contactAddress.split('\n').filter(Boolean)
+  const footerNoteLines = site.footerNote.split('\n').filter(Boolean)
 
   return (
     <main className="site-shell bg-[#f2ede2] text-[#181b1e]">
@@ -372,47 +396,39 @@ export default function Home() {
             ))}
           </div>
           <div className="hero-copy">
-            <p className="eyebrow">EXCEPTIONAL INTERIORS</p>
-            <h1>Curated for Life.<br /><em>Crafted for Legacy.</em></h1>
-            <p className="hero-lede">
-              Bespoke interior design and complete spatial experiences for distinguished residential, commercial, hospitality, healthcare, retail, and corporate environments across Africa and beyond.
-            </p>
+            <p className="eyebrow">{site.heroEyebrow}</p>
+            <h1>{site.heroTitle}<br /><em>{site.heroTitleEm}</em></h1>
+            <p className="hero-lede">{site.heroLede}</p>
             <Link href="#portfolio" className="text-link">EXPLORE OUR WORK <ArrowRight aria-hidden="true" /></Link>
           </div>
           <div className="hero-location">
-            SOOTHING INTERIORS STUDIO <span>|</span> KAMPALA, UGANDA <ArrowUpRight aria-hidden="true" />
+            {site.heroLocation} <ArrowUpRight aria-hidden="true" />
           </div>
         </div>
         <div className="hero-scroll">SCROLL TO DISCOVER <ArrowDownRight aria-hidden="true" /></div>
       </section>
 
       <section className="manifesto page-width" id="about">
-        <p className="eyebrow dark">OUR STORY & APPROACH</p>
-        <h2>Design that begins with <em>people, not spaces.</em></h2>
-        <p className="manifesto-copy">
-          Soothing Interiors was established on the conviction that thoughtfully designed spaces have the power to shape how people live, work, think, connect, and flourish. We reject short-lived trends in favor of timeless principles, believing that true luxury is defined by purpose, intention, comfort, and extraordinary craftsmanship rather than excess.
-        </p>
+        <p className="eyebrow dark">{site.aboutEyebrow}</p>
+        <h2>{site.aboutTitle} <em>{site.aboutTitleEm}</em></h2>
+        <p className="manifesto-copy">{site.aboutCopy}</p>
         <div className="motto-grid">
           <div className="motto-card">
-            <h3>Curated for Life</h3>
-            <p>
-              Every environment is designed around the people who live, work, gather, heal, learn, create, and celebrate within it. Every material selection, proportion, and finish is carefully considered to enrich everyday life.
-            </p>
+            <h3>{site.motto1Title}</h3>
+            <p>{site.motto1Body}</p>
           </div>
           <div className="motto-card">
-            <h3>Crafted for Legacy</h3>
-            <p>
-              Our responsibility extends far beyond project completion. We create spaces that remain relevant, valuable, and inspiring for generations—spaces families inherit and businesses grow within.
-            </p>
+            <h3>{site.motto2Title}</h3>
+            <p>{site.motto2Body}</p>
           </div>
         </div>
       </section>
 
       <section className="team-section page-width" id="team">
         <div className="section-intro">
-          <p className="eyebrow dark">LEADERSHIP & STUDIO TEAM</p>
-          <h2>The Minds Behind<br /><em>The Legacy.</em></h2>
-          <p>Our studio brings together creative vision, technical discipline, and precise execution.</p>
+          <p className="eyebrow dark">{site.teamEyebrow}</p>
+          <h2>{site.teamTitle}<br /><em>{site.teamTitleEm}</em></h2>
+          <p>{site.teamIntro}</p>
         </div>
 
         <div className="founder-profile-card">
@@ -422,16 +438,12 @@ export default function Home() {
             </div>
           </div>
           <div className="founder-details">
-            <p className="eyebrow">FOUNDER & PRINCIPAL DESIGNER</p>
-            <h3>Founder Name</h3>
-            <p className="founder-bio">
-              Driven by a profound belief in spatial transformation, the Founder established Soothing Interiors to redefine luxury across East Africa. With a background spanning spatial architecture, procurement, and art direction, they guide every project through careful listening, disciplined planning, and an unwavering commitment to craftsmanship.
-            </p>
-            <blockquote className="founder-quote">
-              “Luxury is defined by purpose, comfort, and timeless beauty—not excess.”
-            </blockquote>
+            <p className="eyebrow">{site.founderRole}</p>
+            <h3>{site.founderName}</h3>
+            <p className="founder-bio">{site.founderBio}</p>
+            <blockquote className="founder-quote">“{site.founderQuote}”</blockquote>
             <div className="founder-links">
-              <a href="mailto:info@soothinginteriorsltd.com" aria-label="Email Founder"><Mail size={18} /> Contact Direct</a>
+              <a href={`mailto:${site.contactEmail}`} aria-label="Email Founder"><Mail size={18} /> Contact Direct</a>
             </div>
           </div>
         </div>
@@ -455,28 +467,22 @@ export default function Home() {
         <div className="page-width vision-mission-grid">
           <div className="vm-card">
             <p className="eyebrow">OUR VISION</p>
-            <h3>To become Africa&apos;s most respected luxury interior design studio.</h3>
-            <p>
-              Recognised globally for creating timeless spaces through exceptional design, innovative thinking, meticulous craftsmanship, and an uncompromising commitment to excellence.
-            </p>
+            <h3>{site.visionTitle}</h3>
+            <p>{site.visionBody}</p>
           </div>
           <div className="vm-card">
             <p className="eyebrow">OUR MISSION</p>
-            <h3>Delivering complete spatial experiences with precision.</h3>
-            <p>
-              To design, curate, and deliver extraordinary environments through technical precision, disciplined project management, and seamless execution—providing an experience defined by trust, transparency, and lasting value.
-            </p>
+            <h3>{site.missionTitle}</h3>
+            <p>{site.missionBody}</p>
           </div>
         </div>
       </section>
 
       <section className="specialisations page-width" id="services">
         <div className="section-intro">
-          <p className="eyebrow dark">OUR SPECIALISATIONS</p>
-          <h2>Spaces<br /><em>with purpose.</em></h2>
-          <p>
-            We serve residential, commercial, hospitality, healthcare, retail, institutional, and corporate clients through an integrated design approach.
-          </p>
+          <p className="eyebrow dark">{site.servicesEyebrow}</p>
+          <h2>{site.servicesTitle}<br /><em>{site.servicesTitleEm}</em></h2>
+          <p>{site.servicesIntro}</p>
           <Link href="/services" className="text-link dark-link">VIEW ALL SERVICES <ArrowRight aria-hidden="true" /></Link>
         </div>
         <div className="spec-grid">
@@ -525,9 +531,9 @@ export default function Home() {
       {/* COMPREHENSIVE GALLERY CONTAINING BOTH EXISTING ARCHIVE & NEW HIGHLIGHTED IMAGES */}
       <section className="page-width py-24" id="gallery">
         <div className="section-intro mb-12">
-          <p className="eyebrow dark">STUDIO ARCHIVE</p>
-          <h2>Visuals of<br /><em>Excellence.</em></h2>
-          <p>A complete look into our executed spaces, architectural details, and material finishes.</p>
+          <p className="eyebrow dark">{site.galleryEyebrow}</p>
+          <h2>{site.galleryTitle}<br /><em>{site.galleryTitleEm}</em></h2>
+          <p>{site.galleryIntro}</p>
         </div>
 
         <div className="services-grid">
@@ -554,11 +560,9 @@ export default function Home() {
 
       <section className="process-section page-width" id="process">
         <div className="section-intro">
-          <p className="eyebrow dark">HOW WE WORK</p>
-          <h2>Our Studio<br /><em>Process.</em></h2>
-          <p>
-            A clear, considered process designed to protect the quality of the outcome and make the experience feel composed from beginning to end.
-          </p>
+          <p className="eyebrow dark">{site.processEyebrow}</p>
+          <h2>{site.processTitle}<br /><em>{site.processTitleEm}</em></h2>
+          <p>{site.processIntro}</p>
         </div>
 
         <div className="process-grid">
@@ -576,8 +580,8 @@ export default function Home() {
 
       <section className="brand-promise-banner">
         <div className="page-width">
-          <p className="eyebrow light">OUR BRAND PROMISE</p>
-          <h2>We listen before we design. We understand before we create. We plan before we build. We refine before we deliver.</h2>
+          <p className="eyebrow light">{site.promiseEyebrow}</p>
+          <h2>{site.promiseText}</h2>
         </div>
       </section>
 
@@ -585,27 +589,37 @@ export default function Home() {
         <div className="page-width footer-grid">
           <div>
             <BrandLogo />
-            <p className="footer-note">Curated for life.<br />Crafted for legacy.</p>
+            <p className="footer-note">
+              {footerNoteLines.map((line, i) => (
+                <span key={`${line}-${i}`}>
+                  {line}
+                  {i < footerNoteLines.length - 1 ? <br /> : null}
+                </span>
+              ))}
+            </p>
           </div>
 
           <div>
             <p className="eyebrow">LOCATION & STUDIO</p>
             <p className="footer-address">
-              L2 04, Aston Mall<br />
-              Ntinda-Kiwatule Rd, Kampala<br />
-              Uganda
+              {addressLines.map((line, i) => (
+                <span key={`${line}-${i}`}>
+                  {line}
+                  {i < addressLines.length - 1 ? <br /> : null}
+                </span>
+              ))}
             </p>
           </div>
 
           <div>
             <p className="eyebrow">START A CONVERSATION</p>
-            <a href="mailto:info@soothinginteriorsltd.com" className="footer-email">info@soothinginteriorsltd.com</a>
-            <a href="tel:+256775818496" className="footer-phone">+256 775 818 496</a>
+            <a href={`mailto:${site.contactEmail}`} className="footer-email">{site.contactEmail}</a>
+            <a href={`tel:${phoneHref}`} className="footer-phone">{site.contactPhone}</a>
           </div>
 
           <div>
             <p className="eyebrow">FOLLOW ALONG</p>
-            <p className="socials">INSTAGRAM &nbsp; / &nbsp; PINTEREST &nbsp; / &nbsp; LINKEDIN</p>
+            <p className="socials">{site.contactSocials}</p>
           </div>
         </div>
 
