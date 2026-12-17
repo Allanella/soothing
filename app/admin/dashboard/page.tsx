@@ -317,8 +317,8 @@ export default function AdminDashboard() {
         <form onSubmit={handleAddProduct} className="admin-panel">
           <section className="admin-photo-block">
             <div className="admin-section-head">
-              <h2>Product photo</h2>
-              <p>From your phone camera, gallery, or computer files.</p>
+              <h2>1. Choose a photo</h2>
+              <p>Tap an existing photo below, or upload a new one. The preview must show before you can publish.</p>
             </div>
 
             <div className={`admin-drop ${displayImage ? 'has-image' : ''}`}>
@@ -327,15 +327,30 @@ export default function AdminDashboard() {
               ) : (
                 <div className="admin-drop-empty">
                   <ImagePlus size={28} />
-                  <strong>Add a product photo</strong>
-                  <span>Tap below to choose or take a picture</span>
+                  <strong>No photo selected yet</strong>
+                  <span>Upload below, or tap a recent photo</span>
                 </div>
               )}
               {uploading && <div className="admin-drop-busy">Uploading to Hostinger…</div>}
             </div>
 
-            <input ref={galleryInputRef} type="file" accept="image/*" className="sr-only" onChange={onFilePicked} />
-            <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={onFilePicked} />
+            <input
+              ref={galleryInputRef}
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
+              onChange={onFilePicked}
+            />
+            <input
+              ref={cameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="sr-only"
+              style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
+              onChange={onFilePicked}
+            />
 
             <div className="admin-photo-actions">
               <button type="button" className="admin-btn primary" disabled={uploading} onClick={() => galleryInputRef.current?.click()}>
@@ -345,19 +360,42 @@ export default function AdminDashboard() {
                 <Camera size={16} /> Take photo
               </button>
             </div>
+
+            {uploadedImages.length > 0 && (
+              <div className="admin-recent admin-recent-inline">
+                <h3>Tap a recent photo to use it</h3>
+                <div className="admin-thumbs">
+                  {uploadedImages.slice(0, 12).map((img) => (
+                    <button
+                      key={img}
+                      type="button"
+                      className={form.imageUrl === img ? 'is-selected' : undefined}
+                      onClick={() => {
+                        setForm((prev) => ({ ...prev, imageUrl: img }))
+                        setPreviewUrl('')
+                        setError('')
+                        setSuccess('Photo selected. Now fill name, price, category, then Publish.')
+                      }}
+                    >
+                      <img src={mediaSrc(img)} alt="" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
 
           <section className="admin-fields">
             <div className="admin-section-head">
-              <h2>Details & price</h2>
-              <p>What customers will see on the products page.</p>
+              <h2>2. Name, price & category</h2>
+              <p>Type into the boxes (placeholders are only examples).</p>
             </div>
 
             <label className="admin-field">
               <span>Product name</span>
               <input
                 type="text"
-                placeholder="e.g. Lakeside Lounge Chair"
+                placeholder="e.g. laptop"
                 value={form.title}
                 onChange={(e) => setForm({ ...form, title: e.target.value })}
                 required
@@ -373,7 +411,7 @@ export default function AdminDashboard() {
                   inputMode="numeric"
                   min="1"
                   step="1000"
-                  placeholder="1,500,000"
+                  placeholder="200000000"
                   value={form.price}
                   onChange={(e) => setForm({ ...form, price: e.target.value })}
                   required
@@ -386,7 +424,7 @@ export default function AdminDashboard() {
               <input
                 type="text"
                 list="product-categories"
-                placeholder="e.g. Electronics, Computers, Furniture"
+                placeholder="e.g. Electronics"
                 value={form.category}
                 onChange={(e) => setForm({ ...form, category: e.target.value })}
                 required
@@ -396,47 +434,40 @@ export default function AdminDashboard() {
                   <option key={cat} value={cat} />
                 ))}
               </datalist>
-              <small className="admin-field-hint">Type any category you want, or pick a suggestion.</small>
             </label>
 
             <label className="admin-field">
               <span>Short description (optional)</span>
               <textarea
                 rows={3}
-                placeholder="Materials, finish, or room it suits…"
+                placeholder="Optional note…"
                 value={form.description}
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
               />
             </label>
           </section>
 
-          <button type="submit" className="admin-btn primary admin-submit" disabled={loading || uploading || !form.imageUrl}>
-            <Package size={16} />
-            {loading ? 'Publishing…' : 'Publish product with price'}
-          </button>
+          <div className="admin-publish-box">
+            <h2>3. Publish to the shop</h2>
+            <ul className="admin-checklist">
+              <li className={form.imageUrl ? 'is-done' : ''}>{form.imageUrl ? 'Photo selected' : 'Photo missing — tap a recent photo or upload'}</li>
+              <li className={form.title.trim() ? 'is-done' : ''}>{form.title.trim() ? `Name: ${form.title}` : 'Name missing'}</li>
+              <li className={form.price ? 'is-done' : ''}>{form.price ? `Price: UGX ${form.price}` : 'Price missing'}</li>
+              <li className={form.category.trim() ? 'is-done' : ''}>{form.category.trim() ? `Category: ${form.category}` : 'Category missing'}</li>
+            </ul>
+            <button
+              type="submit"
+              className="admin-btn primary admin-submit"
+              disabled={loading || uploading || !form.imageUrl || !form.title.trim() || !form.price || !form.category.trim()}
+            >
+              <Package size={16} />
+              {loading ? 'Publishing…' : 'Publish product with price'}
+            </button>
+            {(!form.imageUrl || !form.title.trim() || !form.price || !form.category.trim()) && (
+              <p className="admin-field-hint">The Publish button stays disabled until all items above are green.</p>
+            )}
+          </div>
         </form>
-
-        {uploadedImages.length > 0 && (
-          <section className="admin-recent">
-            <h2>Recent photos</h2>
-            <div className="admin-thumbs">
-              {uploadedImages.slice(0, 12).map((img) => (
-                <button
-                  key={img}
-                  type="button"
-                  className={form.imageUrl === img ? 'is-selected' : undefined}
-                  onClick={() => {
-                    setForm((prev) => ({ ...prev, imageUrl: img }))
-                    setPreviewUrl('')
-                    setSuccess('Selected a previous photo. Add name and price, then publish.')
-                  }}
-                >
-                  <img src={mediaSrc(img)} alt="" />
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
 
         <section className="admin-inventory">
           <div className="admin-section-head row">
