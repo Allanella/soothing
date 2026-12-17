@@ -436,7 +436,7 @@ export default function AdminDashboard() {
           onSubmit={handleAddProduct}
           className="admin-panel"
           noValidate
-        }
+        >
           <section className="admin-photo-block">
             <div className="admin-section-head">
               <h2>1. Choose a photo</h2>
