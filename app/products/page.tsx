@@ -172,8 +172,8 @@ function SiteHeader() {
 
 export default function ProductsPage() {
   const [filter, setFilter] = useState('All')
-  const [items, setItems] = useState<CatalogProduct[]>([])
-  const [loadState, setLoadState] = useState<'loading' | 'live' | 'fallback'>('loading')
+  // Local gallery pieces stay visible; studio uploads are added on top.
+  const [items, setItems] = useState<CatalogProduct[]>(catalogProducts)
 
   useEffect(() => {
     let cancelled = false
@@ -181,18 +181,13 @@ export default function ProductsPage() {
       try {
         const res = await fetch('/api/products', { cache: 'no-store' })
         const data = await res.json()
-        if (cancelled) return
-        if (res.ok && Array.isArray(data)) {
-          setItems(data.map((row: Record<string, unknown>) => normalizeProductRow(row)))
-          setLoadState('live')
-          return
-        }
+        if (cancelled || !res.ok || !Array.isArray(data) || data.length === 0) return
+        const live = data.map((row: Record<string, unknown>) => normalizeProductRow(row))
+        const localIds = new Set(catalogProducts.map((p) => p.id))
+        const extras = live.filter((p) => !localIds.has(p.id))
+        setItems([...extras, ...catalogProducts])
       } catch {
-        // fall through to placeholders
-      }
-      if (!cancelled) {
-        setItems(catalogProducts)
-        setLoadState('fallback')
+        // Keep local gallery products if the API is unavailable
       }
     })()
     return () => { cancelled = true }
@@ -250,62 +245,52 @@ export default function ProductsPage() {
       </section>
 
       <section className="page-width products-section">
-        {loadState === 'loading' ? (
-          <p className="products-note">Loading studio pieces…</p>
-        ) : products.length === 0 ? (
-          <p className="products-note">
-            No products are live yet. Sign in to the studio, upload a photo, set a price, then tap Publish.
-          </p>
-        ) : (
-          <div className="products-grid">
-            {products.map((product, index) => {
-              const discount = getDiscountPercent(product)
-              const salePrice = getSalePrice(product)
-              return (
-                <article className="product-card" key={product.id}>
-                  <div className="product-media">
-                    <img
-                      src={mediaSrc(product.image)}
-                      alt={product.title}
-                      loading={index < 4 ? 'eager' : 'lazy'}
-                      decoding="async"
-                      width={800}
-                      height={1000}
-                      onError={(e) => {
-                        const el = e.currentTarget
-                        el.style.opacity = '0.25'
-                        el.alt = `${product.title} (image unavailable)`
-                      }}
-                    />
-                    <span className="product-sale-badge">{discount}% OFF</span>
-                  </div>
-                  <div className="product-body">
-                    <span className="product-category">{product.category}</span>
-                    <h2>{product.title}</h2>
-                    <p>{product.description}</p>
-                    <div className="product-meta">
-                      <div className="product-pricing">
-                        <strong className="product-price">{formatPrice(salePrice, product.currency)}</strong>
-                        <span className="product-price-was">{formatPrice(product.price, product.currency)}</span>
-                      </div>
-                      <a
-                        href={`mailto:info@soothinginteriorsltd.com?subject=${encodeURIComponent(`Enquiry about ${product.title} (${discount}% off)`)}`}
-                        className="product-enquire"
-                      >
-                        Enquire <ArrowUpRight size={14} aria-hidden="true" />
-                      </a>
+        <div className="products-grid">
+          {products.map((product, index) => {
+            const discount = getDiscountPercent(product)
+            const salePrice = getSalePrice(product)
+            return (
+              <article className="product-card" key={product.id}>
+                <div className="product-media">
+                  <img
+                    src={mediaSrc(product.image)}
+                    alt={product.title}
+                    loading={index < 4 ? 'eager' : 'lazy'}
+                    decoding="async"
+                    width={800}
+                    height={1000}
+                    onError={(e) => {
+                      const el = e.currentTarget
+                      el.style.opacity = '0.25'
+                      el.alt = `${product.title} (image unavailable)`
+                    }}
+                  />
+                  <span className="product-sale-badge">{discount}% OFF</span>
+                </div>
+                <div className="product-body">
+                  <span className="product-category">{product.category}</span>
+                  <h2>{product.title}</h2>
+                  <p>{product.description}</p>
+                  <div className="product-meta">
+                    <div className="product-pricing">
+                      <strong className="product-price">{formatPrice(salePrice, product.currency)}</strong>
+                      <span className="product-price-was">{formatPrice(product.price, product.currency)}</span>
                     </div>
+                    <a
+                      href={`mailto:info@soothinginteriorsltd.com?subject=${encodeURIComponent(`Enquiry about ${product.title} (${discount}% off)`)}`}
+                      className="product-enquire"
+                    >
+                      Enquire <ArrowUpRight size={14} aria-hidden="true" />
+                    </a>
                   </div>
-                </article>
-              )
-            })}
-          </div>
-        )}
-        {products.length > 0 && (
-          <p className="products-note">
-            All pieces currently include a seasonal discount. Sale prices are indicative and may vary with materials, finishes, and project scope. Contact the studio for a tailored quotation.
-          </p>
-        )}
+                </div>
+              </article>
+            )
+          })}
+        </div>
+        <p className="products-note">
+          All pieces currently include a seasonal discount. Sale prices are indicative and may vary with materials, finishes, and project scope. Contact the studio for a tailored quotation.
+        </p>
       </section>
 
       <footer className="footer" id="contact">
