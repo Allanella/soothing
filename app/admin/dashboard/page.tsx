@@ -107,7 +107,14 @@ export default function AdminDashboard() {
     try {
       const res = await fetch('/api/upload', { credentials: 'include' })
       const data = await res.json()
-      if (res.ok && Array.isArray(data.images)) setUploadedImages(data.images)
+      if (res.ok && Array.isArray(data.images)) {
+        setUploadedImages(data.images)
+        // Auto-select the newest upload so Publish is not stuck on "photo missing".
+        setForm((prev) => {
+          if (prev.imageUrl || !data.images.length) return prev
+          return { ...prev, imageUrl: data.images[0] }
+        })
+      }
     } catch {
       // ignore
     }
@@ -189,8 +196,12 @@ export default function AdminDashboard() {
 
   const handleAddProduct = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!form.imageUrl && !pendingFileRef.current) {
-      setError('Upload a photo first (from your phone or computer).')
+    const selectedImage =
+      form.imageUrl.trim() ||
+      uploadedImages[0] ||
+      ''
+    if (!selectedImage && !pendingFileRef.current) {
+      setError('Upload a photo first (from your phone or computer), or tap a recent photo.')
       return
     }
     if (!form.title.trim()) {
@@ -214,8 +225,11 @@ export default function AdminDashboard() {
       const category = form.category.trim()
       const description = form.description.trim()
       const price = Number(form.price)
-      const imageUrl = form.imageUrl.trim()
+      const imageUrl = selectedImage
       const pendingFile = pendingFileRef.current
+      if (imageUrl && form.imageUrl !== imageUrl) {
+        setForm((prev) => ({ ...prev, imageUrl }))
+      }
 
       let res: Response
       let data: any = {}
@@ -556,7 +570,13 @@ export default function AdminDashboard() {
           <div className="admin-publish-box">
             <h2>3. Publish to the shop</h2>
             <ul className="admin-checklist">
-              <li className={form.imageUrl ? 'is-done' : ''}>{form.imageUrl ? 'Photo selected' : 'Photo missing — tap a recent photo or upload'}</li>
+              <li className={(form.imageUrl || uploadedImages.length > 0) ? 'is-done' : ''}>
+                {form.imageUrl
+                  ? 'Photo selected'
+                  : uploadedImages.length > 0
+                    ? 'Latest upload will be used — or tap another photo'
+                    : 'Photo missing — upload or tap a recent photo'}
+              </li>
               <li className={form.title.trim() ? 'is-done' : ''}>{form.title.trim() ? `Name: ${form.title}` : 'Name missing'}</li>
               <li className={form.price ? 'is-done' : ''}>{form.price ? `Price: UGX ${form.price}` : 'Price missing'}</li>
               <li className={form.category.trim() ? 'is-done' : ''}>{form.category.trim() ? `Category: ${form.category}` : 'Category missing'}</li>
@@ -564,13 +584,20 @@ export default function AdminDashboard() {
             <button
               type="submit"
               className="admin-btn primary admin-submit"
-              disabled={loading || uploading || (!form.imageUrl && !pendingFileRef.current) || !form.title.trim() || !form.price || !form.category.trim()}
+              disabled={
+                loading ||
+                uploading ||
+                (!form.imageUrl && uploadedImages.length === 0 && !pendingFileRef.current) ||
+                !form.title.trim() ||
+                !form.price ||
+                !form.category.trim()
+              }
             >
               <Package size={16} />
               {loading ? 'Publishing…' : 'Publish product with price'}
             </button>
-            {((!form.imageUrl && !pendingFileRef.current) || !form.title.trim() || !form.price || !form.category.trim()) && (
-              <p className="admin-field-hint">The Publish button stays disabled until all items above are green.</p>
+            {((!form.imageUrl && uploadedImages.length === 0 && !pendingFileRef.current) || !form.title.trim() || !form.price || !form.category.trim()) && (
+              <p className="admin-field-hint">Fill name and price, then Publish. If a recent photo exists it will be used automatically.</p>
             )}
           </div>
         </form>
