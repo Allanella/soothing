@@ -194,26 +194,36 @@ export default function AdminDashboard() {
     if (file) void handleUpload(file)
   }
 
-  const handleAddProduct = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleAddProduct = async (e?: React.FormEvent | React.MouseEvent) => {
+    e?.preventDefault()
+    e?.stopPropagation()
+
     const selectedImage =
       form.imageUrl.trim() ||
       uploadedImages[0] ||
       ''
+    const showPublishError = (message: string) => {
+      setError(message)
+      setSuccess('')
+      requestAnimationFrame(() => {
+        document.querySelector('.admin-alert--error')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    }
+
     if (!selectedImage && !pendingFileRef.current) {
-      setError('Upload a photo first (from your phone or computer), or tap a recent photo.')
+      showPublishError('Upload a photo first (from your phone or computer), or tap a recent photo.')
       return
     }
     if (!form.title.trim()) {
-      setError('Enter a product name.')
+      showPublishError('Enter a product name.')
       return
     }
     if (!form.price || Number(form.price) <= 0) {
-      setError('Enter a price in UGX.')
+      showPublishError('Enter a price in UGX.')
       return
     }
     if (!form.category.trim()) {
-      setError('Enter a category (e.g. Seating).')
+      showPublishError('Enter a category (e.g. Seating).')
       return
     }
 
@@ -422,7 +432,11 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        <form onSubmit={handleAddProduct} className="admin-panel">
+        <form
+          onSubmit={handleAddProduct}
+          className="admin-panel"
+          noValidate
+        }
           <section className="admin-photo-block">
             <div className="admin-section-head">
               <h2>1. Choose a photo</h2>
@@ -517,7 +531,6 @@ export default function AdminDashboard() {
                 placeholder="e.g. Kigo Lounge Chair"
                 value={form.title}
                 onChange={(e) => setForm({ ...form, title: e.target.value })}
-                required
               />
             </label>
 
@@ -529,11 +542,10 @@ export default function AdminDashboard() {
                   type="number"
                   inputMode="numeric"
                   min="1"
-                  step="1000"
+                  step="1"
                   placeholder="1850000"
                   value={form.price}
                   onChange={(e) => setForm({ ...form, price: e.target.value })}
-                  required
                 />
               </div>
             </label>
@@ -546,7 +558,6 @@ export default function AdminDashboard() {
                 placeholder="e.g. Seating, Lighting, Hospitality"
                 value={form.category}
                 onChange={(e) => setForm({ ...form, category: e.target.value })}
-                required
               />
               <datalist id="product-categories">
                 {PRODUCT_CATEGORIES.map((cat) => (
@@ -582,23 +593,17 @@ export default function AdminDashboard() {
               <li className={form.category.trim() ? 'is-done' : ''}>{form.category.trim() ? `Category: ${form.category}` : 'Category missing'}</li>
             </ul>
             <button
-              type="submit"
+              type="button"
               className="admin-btn primary admin-submit"
-              disabled={
-                loading ||
-                uploading ||
-                (!form.imageUrl && uploadedImages.length === 0 && !pendingFileRef.current) ||
-                !form.title.trim() ||
-                !form.price ||
-                !form.category.trim()
-              }
+              disabled={loading || uploading}
+              onClick={handleAddProduct}
             >
               <Package size={16} />
               {loading ? 'Publishing…' : 'Publish product with price'}
             </button>
-            {((!form.imageUrl && uploadedImages.length === 0 && !pendingFileRef.current) || !form.title.trim() || !form.price || !form.category.trim()) && (
-              <p className="admin-field-hint">Fill name and price, then Publish. If a recent photo exists it will be used automatically.</p>
-            )}
+            <p className="admin-field-hint">
+              Tap Publish after photo, name, and price are filled. Any missing field will show a red message above.
+            </p>
           </div>
         </form>
 
