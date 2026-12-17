@@ -163,7 +163,7 @@ export default function AdminDashboard() {
         throw new Error([data.error, data.hint].filter(Boolean).join(' — ') || 'Upload failed')
       }
       setForm((prev) => ({ ...prev, imageUrl: data.imageUrl }))
-      setSuccess('Photo ready. Fill name, price, and category, then tap Publish.')
+      setSuccess('Photo saved. It is not on the shop yet — fill name, price, category, then tap Publish.')
       await fetchUploads()
       await checkDb()
       requestAnimationFrame(() => {

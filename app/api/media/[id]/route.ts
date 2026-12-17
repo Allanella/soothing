@@ -2,6 +2,9 @@ import { NextResponse } from 'next/server'
 import pool, { ensureSchema } from '@/lib/db'
 import { requireAdmin } from '@/lib/auth'
 
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await context.params
@@ -19,12 +22,22 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     }
 
     const row = rows[0]
-    const body = Buffer.isBuffer(row.data) ? row.data : Buffer.from(row.data)
+    const raw = row.data
+    const body = Buffer.isBuffer(raw)
+      ? raw
+      : raw instanceof Uint8Array
+        ? Buffer.from(raw)
+        : Buffer.from(raw)
+    if (!body.length) {
+      return NextResponse.json({ error: 'Empty image data' }, { status: 404 })
+    }
+
     return new NextResponse(body, {
       status: 200,
       headers: {
         'Content-Type': row.mimeType || 'image/jpeg',
         'Cache-Control': 'public, max-age=31536000, immutable',
+        'Content-Length': String(body.length),
       },
     })
   } catch (error) {
