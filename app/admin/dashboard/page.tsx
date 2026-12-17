@@ -54,7 +54,7 @@ export default function AdminDashboard() {
   const [dbHint, setDbHint] = useState('')
   const [form, setForm] = useState({
     title: '',
-    category: '',
+    category: 'Seating',
     price: '',
     description: '',
     imageUrl: '',
@@ -104,7 +104,7 @@ export default function AdminDashboard() {
 
   const fetchUploads = async () => {
     try {
-      const res = await fetch('/api/upload')
+      const res = await fetch('/api/upload', { credentials: 'include' })
       const data = await res.json()
       if (res.ok && Array.isArray(data.images)) setUploadedImages(data.images)
     } catch {
@@ -114,7 +114,7 @@ export default function AdminDashboard() {
 
   const fetchProducts = async () => {
     try {
-      const res = await fetch('/api/products')
+      const res = await fetch('/api/products', { credentials: 'include' })
       const data = await res.json()
       if (res.ok && Array.isArray(data)) {
         setProducts(data.map((row: Record<string, unknown>) => normalizeProductRow(row)))
@@ -155,13 +155,13 @@ export default function AdminDashboard() {
       const prepared = await prepareImageFile(file)
       const body = new FormData()
       body.append('file', prepared)
-      const res = await fetch('/api/upload', { method: 'POST', body })
+      const res = await fetch('/api/upload', { method: 'POST', credentials: 'include', body })
       const data = await res.json()
       if (!res.ok) {
         throw new Error([data.error, data.hint].filter(Boolean).join(' — ') || 'Upload failed')
       }
       setForm((prev) => ({ ...prev, imageUrl: data.imageUrl }))
-      setSuccess('Photo uploaded. Scroll down, type the name and price, then tap Publish.')
+      setSuccess('Photo ready. Fill name, price, and category, then tap Publish.')
       await fetchUploads()
       await checkDb()
       // Bring the details section into view on phones
@@ -211,22 +211,31 @@ export default function AdminDashboard() {
       }
       const res = await fetch('/api/products', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
       const data = await res.json().catch(() => ({}))
       if (res.ok) {
-        setForm({ title: '', category: '', price: '', description: '', imageUrl: '' })
+        setForm({ title: '', category: 'Seating', price: '', description: '', imageUrl: '' })
         if (previewUrl.startsWith('blob:')) URL.revokeObjectURL(previewUrl)
         setPreviewUrl('')
-        setSuccess('Product published with photo and price.')
+        setSuccess('Published. Your product is now live on the shop page.')
         await fetchProducts()
+        requestAnimationFrame(() => {
+          document.querySelector('.admin-inventory')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        })
       } else {
         if (res.status === 401) {
+          setError('Session expired. Please sign in again, then publish.')
           router.push('/login')
           return
         }
-        setError([data.error, data.hint || data.message].filter(Boolean).join(' — '))
+        setError(
+          [data.error, data.message, data.hint, data.code ? `Code: ${data.code}` : '']
+            .filter(Boolean)
+            .join(' — ')
+        )
       }
     } catch {
       setError('Could not save product. Check the Hostinger database connection.')
@@ -395,7 +404,7 @@ export default function AdminDashboard() {
               <span>Product name</span>
               <input
                 type="text"
-                placeholder="e.g. laptop"
+                placeholder="e.g. Kigo Lounge Chair"
                 value={form.title}
                 onChange={(e) => setForm({ ...form, title: e.target.value })}
                 required
@@ -411,7 +420,7 @@ export default function AdminDashboard() {
                   inputMode="numeric"
                   min="1"
                   step="1000"
-                  placeholder="200000000"
+                  placeholder="1850000"
                   value={form.price}
                   onChange={(e) => setForm({ ...form, price: e.target.value })}
                   required
@@ -424,7 +433,7 @@ export default function AdminDashboard() {
               <input
                 type="text"
                 list="product-categories"
-                placeholder="e.g. Electronics"
+                placeholder="e.g. Seating, Lighting, Hospitality"
                 value={form.category}
                 onChange={(e) => setForm({ ...form, category: e.target.value })}
                 required
@@ -434,13 +443,14 @@ export default function AdminDashboard() {
                   <option key={cat} value={cat} />
                 ))}
               </datalist>
+              <small className="admin-field-hint">Interiors categories suggested — you can still type your own.</small>
             </label>
 
             <label className="admin-field">
               <span>Short description (optional)</span>
               <textarea
                 rows={3}
-                placeholder="Optional note…"
+                placeholder="e.g. Hand-finished timber with soft ivory upholstery"
                 value={form.description}
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
               />

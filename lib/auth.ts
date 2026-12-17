@@ -11,7 +11,14 @@ export type AdminSession = {
 const COOKIE_NAME = 'admin_token'
 
 function getJwtSecret() {
-  const secret = process.env.JWT_SECRET || 'fallback_super_secret_key_change_me'
+  let secret = process.env.JWT_SECRET || 'fallback_super_secret_key_change_me'
+  secret = secret.trim()
+  if (
+    (secret.startsWith('"') && secret.endsWith('"')) ||
+    (secret.startsWith("'") && secret.endsWith("'"))
+  ) {
+    secret = secret.slice(1, -1)
+  }
   return new TextEncoder().encode(secret)
 }
 
