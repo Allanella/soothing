@@ -1014,6 +1014,10 @@ h1 em, h2 em { color: var(--champaign-gold); font-weight: 400; font-style: itali
   text-transform: uppercase;
   color: #8a8f88;
 }
+.admin-field-hint {
+  font: 400 12px/1.4 system-ui, sans-serif;
+  color: #8a8f88;
+}
 .admin-field input,
 .admin-field select,
 .admin-field textarea {

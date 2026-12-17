@@ -54,7 +54,7 @@ export default function AdminDashboard() {
   const [dbHint, setDbHint] = useState('')
   const [form, setForm] = useState({
     title: '',
-    category: 'Seating',
+    category: '',
     price: '',
     description: '',
     imageUrl: '',
@@ -193,6 +193,10 @@ export default function AdminDashboard() {
       setError('Enter a price in UGX.')
       return
     }
+    if (!form.category.trim()) {
+      setError('Enter a category (e.g. Electronics).')
+      return
+    }
 
     setLoading(true)
     setError('')
@@ -212,7 +216,7 @@ export default function AdminDashboard() {
       })
       const data = await res.json().catch(() => ({}))
       if (res.ok) {
-        setForm({ title: '', category: 'Seating', price: '', description: '', imageUrl: '' })
+        setForm({ title: '', category: '', price: '', description: '', imageUrl: '' })
         if (previewUrl.startsWith('blob:')) URL.revokeObjectURL(previewUrl)
         setPreviewUrl('')
         setSuccess('Product published with photo and price.')
@@ -379,11 +383,20 @@ export default function AdminDashboard() {
 
             <label className="admin-field">
               <span>Category</span>
-              <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+              <input
+                type="text"
+                list="product-categories"
+                placeholder="e.g. Electronics, Computers, Furniture"
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+                required
+              />
+              <datalist id="product-categories">
                 {PRODUCT_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>{cat}</option>
+                  <option key={cat} value={cat} />
                 ))}
-              </select>
+              </datalist>
+              <small className="admin-field-hint">Type any category you want, or pick a suggestion.</small>
             </label>
 
             <label className="admin-field">

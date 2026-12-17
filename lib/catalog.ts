@@ -43,6 +43,10 @@ export function getSalePrice(product: Pick<CatalogProduct, 'price' | 'category' 
 }
 
 export const PRODUCT_CATEGORIES = [
+  'Electronics',
+  'Computers',
+  'Phones',
+  'Furniture',
   'Seating',
   'Tables',
   'Lighting',
@@ -57,6 +61,7 @@ export const PRODUCT_CATEGORIES = [
   'Hospitality',
   'Healthcare',
   'Retail',
+  'Other',
 ] as const
 
 /** Gallery / services images available to assign to products. */
