@@ -43,7 +43,9 @@ async function insertProduct(values: {
   imageUrl: string
   description: string
 }) {
-  const { title, category, price, imageUrl, description } = values
+  const title = values.title.slice(0, 190)
+  const category = values.category.slice(0, 90)
+  const { price, imageUrl, description } = values
   try {
     const [result]: any = await pool.query(
       `INSERT INTO products (title, category, price, image_url, description, created_at)
@@ -62,26 +64,42 @@ async function insertProduct(values: {
   }
 }
 
+async function readPublishInput(request: Request) {
+  const contentType = request.headers.get('content-type') || ''
+
+  if (contentType.includes('application/json')) {
+    const body = await request.json()
+    return {
+      title: String(body.title || '').trim(),
+      category: String(body.category || '').trim(),
+      description: String(body.description || '').trim(),
+      price: Number(body.price),
+      imageUrl: String(body.imageUrl ?? body.image_url ?? '').trim(),
+      file: null as File | null,
+    }
+  }
+
+  const form = await request.formData()
+  const fileValue = form.get('file')
+  return {
+    title: String(form.get('title') || '').trim(),
+    category: String(form.get('category') || '').trim(),
+    description: String(form.get('description') || '').trim(),
+    price: Number(form.get('price')),
+    imageUrl: String(form.get('imageUrl') || '').trim(),
+    file: fileValue instanceof File && fileValue.size > 0 ? fileValue : null,
+  }
+}
+
 export async function POST(request: Request) {
   const { error } = await requireAdmin()
   if (error) return error
 
   try {
     await ensureSchema()
-    // Widen image_url if Hostinger still has varchar(255)
-    try {
-      await pool.query('ALTER TABLE products MODIFY image_url TEXT NULL')
-    } catch {
-      // ignore if already TEXT or no permission
-    }
 
-    const form = await request.formData()
-    const title = String(form.get('title') || '').trim()
-    const category = String(form.get('category') || '').trim()
-    const description = String(form.get('description') || '').trim()
-    const price = Number(form.get('price'))
-    let imageUrl = String(form.get('imageUrl') || '').trim()
-    const file = form.get('file')
+    const input = await readPublishInput(request)
+    let { title, category, description, price, imageUrl, file } = input
 
     if (!title || !category || !Number.isFinite(price) || price <= 0) {
       return NextResponse.json(
@@ -90,7 +108,8 @@ export async function POST(request: Request) {
       )
     }
 
-    if (file instanceof File && file.size > 0) {
+    // Prefer an already-uploaded media URL. Only save a new file when needed.
+    if (!imageUrl && file) {
       imageUrl = await saveMedia(file)
     }
 
@@ -115,7 +134,7 @@ export async function POST(request: Request) {
         error: 'Failed to publish product',
         message: err?.message,
         code: err?.code,
-        hint: 'Check Vercel DB env vars and that External MySQL access is enabled on Hostinger.',
+        hint: 'Sign in again if needed, then retry. Confirm Vercel DB_* env vars if this continues.',
       },
       { status: 500 }
     )

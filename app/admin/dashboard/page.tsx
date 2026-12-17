@@ -162,6 +162,8 @@ export default function AdminDashboard() {
       if (!res.ok) {
         throw new Error([data.error, data.hint].filter(Boolean).join(' — ') || 'Upload failed')
       }
+      // Photo is already in Hostinger media — do not re-upload it on Publish.
+      pendingFileRef.current = null
       setForm((prev) => ({ ...prev, imageUrl: data.imageUrl }))
       setSuccess('Photo saved. It is not on the shop yet — fill name, price, category, then tap Publish.')
       await fetchUploads()
@@ -208,20 +210,64 @@ export default function AdminDashboard() {
     setError('')
     setSuccess('')
     try {
-      const body = new FormData()
-      body.append('title', form.title.trim())
-      body.append('category', form.category.trim())
-      body.append('price', String(Number(form.price)))
-      body.append('description', form.description.trim())
-      if (form.imageUrl) body.append('imageUrl', form.imageUrl)
-      if (pendingFileRef.current) body.append('file', pendingFileRef.current)
+      const title = form.title.trim()
+      const category = form.category.trim()
+      const description = form.description.trim()
+      const price = Number(form.price)
+      const imageUrl = form.imageUrl.trim()
+      const pendingFile = pendingFileRef.current
 
-      const res = await fetch('/api/products/publish', {
-        method: 'POST',
-        credentials: 'include',
-        body,
-      })
-      const data = await res.json().catch(() => ({}))
+      let res: Response
+      let data: any = {}
+
+      // Prefer lightweight JSON when the photo is already uploaded (avoids Vercel body limits).
+      if (imageUrl && !pendingFile) {
+        res = await fetch('/api/products/publish', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title, category, price, description, imageUrl }),
+        })
+        data = await res.json().catch(() => ({}))
+
+        // Fallback to the classic products POST if publish route is unavailable.
+        if (!res.ok && res.status !== 401) {
+          const fallback = await fetch('/api/products', {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title, category, price, description, imageUrl }),
+          })
+          if (fallback.ok) {
+            res = fallback
+            data = await fallback.json().catch(() => ({ success: true }))
+          } else {
+            const fallbackData = await fallback.json().catch(() => ({}))
+            data = {
+              error: data.error || fallbackData.error,
+              message: data.message || fallbackData.message,
+              hint: data.hint || fallbackData.hint,
+              code: data.code || fallbackData.code,
+            }
+          }
+        }
+      } else {
+        const body = new FormData()
+        body.append('title', title)
+        body.append('category', category)
+        body.append('price', String(price))
+        body.append('description', description)
+        if (imageUrl) body.append('imageUrl', imageUrl)
+        if (pendingFile) body.append('file', pendingFile)
+
+        res = await fetch('/api/products/publish', {
+          method: 'POST',
+          credentials: 'include',
+          body,
+        })
+        data = await res.json().catch(() => ({}))
+      }
+
       if (res.ok) {
         setForm({ title: '', category: 'Seating', price: '', description: '', imageUrl: '' })
         pendingFileRef.current = null
